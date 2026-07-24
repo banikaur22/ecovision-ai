@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: ecovision-ai-backend
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ecovision-db
+          property: connectionString
+      - key: FRONTEND_URL
+        value: https://eco-vision-ai-ombm-2in7gn6wa-ridhi19r03-3871s-projects.vercel.app
+
+databases:
+  - name: ecovision-db
+    databaseName: ecovision_db
+    user: ecovision

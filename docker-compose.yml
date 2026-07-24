@@ -1,0 +1,109 @@
+version: '3.9'
+
+services:
+  # ─── PostgreSQL ──────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: ecovision_postgres
+    environment:
+      POSTGRES_DB:       ecovision_db
+      POSTGRES_USER:     ecovision
+      POSTGRES_PASSWORD: ecovision_secret
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecovision -d ecovision_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ecovision_net
+
+  # ─── Redis ───────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: ecovision_redis
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ecovision_net
+
+  # ─── Backend (FastAPI) ────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ecovision_backend
+    environment:
+      DATABASE_URL:    postgresql+asyncpg://ecovision:ecovision_secret@postgres:5432/ecovision_db
+      REDIS_URL:       redis://redis:6379
+      APP_ENV:         production
+      FRONTEND_URL:    http://localhost:5173
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - media_data:/app/static
+    networks:
+      - ecovision_net
+    restart: unless-stopped
+
+  # ─── Frontend (React) ─────────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ecovision_frontend
+    environment:
+      VITE_API_URL:    http://localhost:8000/api/v1
+      VITE_WS_URL:     ws://localhost:8000
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+    networks:
+      - ecovision_net
+    restart: unless-stopped
+
+  # ─── Nginx (Reverse Proxy) ────────────────────────────────────────────────────
+  nginx:
+    image: nginx:alpine
+    container_name: ecovision_nginx
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - ecovision_net
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  media_data:
+
+networks:
+  ecovision_net:
+    driver: bridge

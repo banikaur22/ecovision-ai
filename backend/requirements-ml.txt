@@ -1,0 +1,7 @@
+# Optional ML packages — install only when you need real AI detection
+# These require significant disk space and may need CUDA for GPU support
+opencv-python-headless==4.9.0.80
+ultralytics==8.2.18
+tensorflow==2.16.1
+scikit-learn==1.4.2
+pandas==2.2.2
